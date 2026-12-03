@@ -215,3 +215,7 @@ date,station_id,station,prec_total_in,new_water_mm,swe_in,depth_in,tavg_f
 2026-12-01,619,Mckenzie,12.1,2.5,0.0,0,31.8
 2026-12-01,719,Roaring River,9.7,0.0,0.0,0,31.1
 2026-12-01,815,Three Creeks Meadow,6.0,0.0,0.1,0,33.3
+2026-12-02,545,Irish Taylor,7.9,0.0,0.5,1,27.0
+2026-12-02,619,Mckenzie,12.1,0.0,0.3,1,28.6
+2026-12-02,719,Roaring River,9.7,0.0,0.0,0,30.9
+2026-12-02,815,Three Creeks Meadow,6.2,5.1,0.2,0,35.1
