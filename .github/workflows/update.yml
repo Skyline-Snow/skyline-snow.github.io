@@ -52,7 +52,11 @@ jobs:
 
       # GitHub often starts scheduled runs late, so run whenever today's calibration is missing
       # rather than relying on a particular hour.
+      # continue-on-error so an outage (e.g. SNOTEL 504s) can't stop the data from being saved below.
+      # calibration.json keeps yesterday's date when this fails, so the next run tries again.
       - name: Calibrate (first run each day, or when started by hand)
+        id: calibrate
+        continue-on-error: true
         run: |
           last=$(python -c "import json;print(json.load(open('snowline/calibration.json'))['generated'][:10])" 2>/dev/null || echo none)
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$last" != "$(date +%F)" ]; then
@@ -78,6 +82,11 @@ jobs:
         if: steps.collect.outcome == 'failure'
         run: |
           echo "::warning::collect.py reported a problem (see its step log). If Mt. Bachelor's feed refuses GitHub's servers, keep collecting it on the Mac."
+
+      - name: Flag a calibration problem
+        if: steps.calibrate.outcome == 'failure'
+        run: |
+          echo "::warning::calibrate.py failed (see its step log); new data was still saved and the next run will retry calibration."
 
   build-site:
     needs: update
