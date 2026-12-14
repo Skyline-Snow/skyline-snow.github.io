@@ -86,6 +86,15 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .toggle{display:inline-flex;align-items:center;gap:8px;font-weight:500;font-size:13px;cursor:pointer}
 .toggle input{accent-color:var(--accent);width:16px;height:16px}
 
+/* official 24 h report banner (Mt. Bachelor) */
+.report{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px}
+.report .big{font-family:var(--font-display);font-size:36px;font-weight:600;letter-spacing:-.02em;line-height:1}
+.report .big small{font-size:15px;color:var(--muted);font-weight:500;margin-left:3px}
+.report .what{font-weight:600}
+.report .sub{font-size:12px;color:var(--muted)}
+.report[hidden]{display:none}
+.report .cam{text-decoration:none;margin-left:4px;display:inline-block;line-height:1;font-size:.8em;position:relative;top:-1px}
+
 /* tiles */
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
 @media (max-width:820px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -273,6 +282,8 @@ dialog::backdrop{background:rgb(5 10 20 / .45)}
     </div>
     <div class="updated" id="updated"></div>
   </section>
+
+  <section class="report" id="report" aria-label="Mt. Bachelor official snow report" hidden></section>
 
   <section class="controls" aria-label="Forecast options">
     <div class="ctl">
@@ -1083,7 +1094,7 @@ let resortDepth = null, resortReport = null;
 /* Mt. Bachelor's official 7 am snow report, logged by learn/collect.py to data/observed/resort_snow_report.csv.
    Only used while it is current (dated today or yesterday), so a stalled feed falls back to the West Village sensor. */
 async function loadResortReport(){
-  resortReport = null;
+  resortReport = null; $('#report').hidden = true;
   try{
     const r = await fetch('data/observed/resort_snow_report.csv', {cache:'no-store'}); if(!r.ok) return '';
     const lines = (await r.text()).trim().split(/\r?\n/); const hdr = lines.shift().split(',');
@@ -1100,6 +1111,12 @@ async function loadResortReport(){
       new7: n('new_7day_in'), season: n('season_total_in'), date: o.report_date,
       when: dt.toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'})};
     const q = resortReport, inch = v => v == null ? '–' : imp() ? Math.round(v) + '″' : Math.round(v*2.54) + ' cm';
+    const big = v => v == null ? '–' : imp() ? `${Math.round(v)}<small>in</small>` : `${Math.round(v*2.54)}<small>cm</small>`;
+    const bn = $('#report');
+    bn.innerHTML = `<div class="big">${big(q.new24)}</div>
+      <div><div class="what">New snow in the last 24 hours <a class="cam" href="https://api.mtbachelor.com/api/v1/cams/mtn/14" target="_blank" rel="noopener" title="Snow stake webcam" aria-label="Snow stake webcam">📷</a></div>
+      <div class="sub">Overnight ${inch(q.overnight)} · 48 h ${inch(q.new48)} · Base depth ${inch(q.base)} · Mt. Bachelor official report, ${esc(q.when)}</div></div>`;
+    bn.hidden = false;
     return `<div class="station"><div><div class="depth" style="font-size:22px">${inch(q.base)}</div></div>
       <div class="meta" style="flex:1"><b style="color:var(--ink)">Official snow report</b> · base depth<br>
       New ${inch(q.new24)} in 24h, ${inch(q.new48)} in 48h, ${inch(q.new7)} in 7 days · Season ${inch(q.season)}<br>
@@ -1108,7 +1125,7 @@ async function loadResortReport(){
 }
 async function loadResortLog(){
   const el = $('#resortObs');
-  if(state.resortId !== 'bachelor'){ el.innerHTML = ''; resortDepth = null; resortReport = null; return }
+  if(state.resortId !== 'bachelor'){ el.innerHTML = ''; resortDepth = null; resortReport = null; $('#report').hidden = true; return }
   const reportCard = loadResortReport();
   try{
     const r = await fetch('data/mtb_hourly.csv', {cache:'no-store'}); if(!r.ok) throw 0;
