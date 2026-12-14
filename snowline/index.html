@@ -133,6 +133,8 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .sg-key{margin-left:auto;display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
 .sg-key i{display:inline-block;width:10px;height:10px;border-radius:2px}
 .sg-key .kb{background:color-mix(in oklab,var(--ink) 38%,var(--surface))}
+.sg-fc{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}
+.sg-key .kf{border:2px dashed var(--accent);width:8px;height:8px;margin-left:8px}
 .sg-key .kl{height:3px;background:var(--snow2);margin-left:8px}
 
 /* tiles */
@@ -867,6 +869,24 @@ async function loadSeason(){
       .filter(d => /^\d{4}-\d\d-\d\d$/.test(d.report)).sort((a,b) => a.date < b.date ? -1 : 1);
   }catch(e){ SEASON = [] }
   if(state.layout === 'season') render();
+  // Day-before forecasts for every day since logging began (Open-Meteo previous-runs API, base elevation),
+  // drawn as dashed outlines like the past week's.
+  if(!SEASON.length) return;
+  const b = PRESETS[0], models = MODELS.map(m => m.id);
+  const pd = Math.min(92, Math.round((Date.now() - Date.parse(SEASON[0].date + 'T12:00:00Z')) / 864e5) + 2);
+  const url = `https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${b.lat}&longitude=${b.lon}&elevation=${b.elev.base}` +
+    `&hourly=precipitation_previous_day1,temperature_2m_previous_day1&models=${models.join(',')}&past_days=${pd}&forecast_days=1&timezone=auto`;
+  const fc = await getJSON(url).catch(() => null);
+  SEASONFC = fc?.hourly ? {time: fc.hourly.time, models: Object.fromEntries(models.map(id =>
+    [id, {p: fc.hourly[`precipitation_previous_day1_${id}`] || [], t: fc.hourly[`temperature_2m_previous_day1_${id}`] || []}]))} : null;
+  if(state.layout === 'season') render();
+}
+let SEASONFC = null;
+// Blend of the selected models' day-before forecast for one day, in inches; null when none has the whole day.
+function seasonForecast(date){
+  const ids = current?.c?.ids?.length ? current.c.ids : MODELS.map(m => m.id);
+  const v = ids.map(id => pastForecast(id, date, SEASONFC)).filter(x => x != null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length / 2.54 : null;
 }
 function seasonHTML(){
   const head = t => `<div class="panel"><div class="panel-h"><h2>Season snowfall</h2></div>${t}</div>`;
@@ -885,7 +905,7 @@ function seasonHTML(){
   const dm = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'UTC'});
   // One 26 px column per day. Base depth is drawn in its own band above the snow bars so the two never overlap.
   const CW = 26, H = 250, bandTop = 18, bandH = 50, top = bandTop + bandH + 26, bot = 34, ph = H - top - bot, W = days.length * CW;
-  const maxSnow = Math.max(imp() ? 12 : 30, ...days.map(d => u(d.snow || 0))) * 1.15;
+  const maxSnow = Math.max(imp() ? 12 : 30, ...days.map(d => u(Math.max(d.snow || 0, seasonForecast(d.date) || 0)))) * 1.15;
   const maxBase = Math.max(imp() ? 24 : 60, ...days.map(d => u(d.base || 0)));
   const ys = v => top + ph - u(v) / maxSnow * ph, yb = v => bandTop + bandH - u(v) / maxBase * bandH;
   let bars = '', labels = '', ticks = ''; const pts = [];
@@ -893,8 +913,10 @@ function seasonHTML(){
     const x = i * CW, cx = x + CW / 2, dd = +d.date.slice(8);
     if(dd === 1 || i === 0) ticks += `<line x1="${x}" x2="${x}" y1="${bandTop - 10}" y2="${H - 4}" class="sg-m"/><text x="${x + 3}" y="${H - 4}" class="sg-mt">${mName(d.date.slice(0,7))}</text>`;
     labels += `<text x="${cx}" y="${top + ph + 14}" class="sg-d">${dd}</text>`;
+    const f = seasonForecast(d.date);
+    if(f != null && f >= 0.2) bars += `<rect x="${x + 2}" y="${ys(f)}" width="${CW - 4}" height="${top + ph - ys(f)}" rx="3" class="sg-fc"/>`;
     if(d.snow != null){
-      const y = ys(d.snow), tip = `${dm(d.date)}: ${fmt(d.snow)} new (reported ${dm(d.report)} 7 am)${d.base != null ? ` · base ${fmt(d.base)}` : ''}`;
+      const y = ys(d.snow), tip = `${dm(d.date)}: ${fmt(d.snow)} new (reported ${dm(d.report)} 7 am)${f != null ? ` · forecast the day before ${imp() ? f.toFixed(1) + '″' : Math.round(f*2.54) + ' cm'}` : ''}${d.base != null ? ` · base ${fmt(d.base)}` : ''}`;
       bars += `<g><title>${esc(tip)}</title><rect x="${x}" y="${bandTop}" width="${CW}" height="${top + ph - bandTop}" fill="transparent"/>` +
         (d.snow > 0 ? `<rect x="${x + 4}" y="${y}" width="${CW - 8}" height="${top + ph - y}" rx="3" class="sg-bar"/>` : '') +
         (d.snow >= 1 ? `<text x="${cx}" y="${y - 4}" class="sg-v">${fmt(d.snow)}</text>` : '') + `</g>`;
@@ -909,10 +931,8 @@ function seasonHTML(){
     `<span class="note" title="The resort's season total also counts snow before ${esc(dm(first))}, when logging began.">month totals from the daily reports</span>`;
   return `<div class="panel season"><div class="panel-h"><h2>Season snowfall${seasonTot != null ? ` · ${fmt(seasonTot)}` : ''}</h2>
       <span class="note">Official 7 am reports, ${dm(first)} to ${dm(last)}</span></div>
-    <div class="sg-sum">${chips}<span class="sg-key"><i class="kb"></i>New snow <i class="kl"></i>Base depth</span></div>
-    <div class="scrollx" id="seasonScroll">${svg}</div>
-    <p class="note" style="margin:10px 0 0">Each bar is the snow that fell that day, from the next morning's report. Hover a bar for details.
-      <a href="data/observed/resort_snow_report.csv" download="mt-bachelor-snow-reports.csv">Download CSV</a></p></div>`;
+    <div class="sg-sum">${chips}<span class="sg-key"><i class="kb"></i>New snow <i class="kf"></i>Forecast the day before <i class="kl"></i>Base depth</span></div>
+    <div class="scrollx" id="seasonScroll">${svg}</div></div>`;
 }
 
 /* Layout 1: Outlook */
@@ -934,11 +954,11 @@ async function loadPastWeek(){
   if(current?.data) render();
 }
 // Day-ahead forecast snow (cm) for one 06:00 -> 06:00 day; null when a model is missing hours.
-function pastForecast(id, date){
-  const m = PASTFC?.models[id]; if(!m) return null;
+function pastForecast(id, date, src = PASTFC){
+  const m = src?.models[id]; if(!m) return null;
   const start = date + 'T06:00', end = addDays(date, 1) + 'T06:00';
   let snow = 0, n = 0;
-  PASTFC.time.forEach((t, i) => { if(t < start || t >= end || m.p[i] == null || m.t[i] == null) return; snow += splitPrecip(m.p[i], m.t[i])[0]; n++ });
+  src.time.forEach((t, i) => { if(t < start || t >= end || m.p[i] == null || m.t[i] == null) return; snow += splitPrecip(m.p[i], m.t[i])[0]; n++ });
   return n >= 20 ? snow : null;
 }
 function pastDays(c, firstDate){
