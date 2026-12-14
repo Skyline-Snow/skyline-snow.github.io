@@ -192,7 +192,11 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .bar.meas{background:color-mix(in oklab,var(--ink) 38%,var(--surface));border-radius:5px 5px 1px 1px}
 /* Drawn over the measured bar so the forecast stays visible when it is smaller than what fell. */
 .ghost{position:absolute;left:12%;right:12%;bottom:0;z-index:1;border:2px dashed var(--accent);border-bottom:0;border-radius:5px 5px 0 0;pointer-events:none}
-.flag{position:absolute;top:-20px;left:0;right:0;text-align:center;font-size:11px;color:var(--warnwind);cursor:help}
+.flag{position:absolute;top:-20px;left:0;right:0;z-index:3;border:0;background:none;padding:0;text-align:center;font:inherit;font-size:11px;color:var(--warnwind);cursor:help}
+.flag .tip{display:none;position:absolute;top:18px;left:0;width:220px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:0 4px 14px rgb(0 0 0 / .12);font-size:12px;line-height:1.35;text-align:left;white-space:normal}
+@media (hover:hover){.flag:hover .tip{display:block}}
+.flagpop{position:absolute;z-index:50;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:0 4px 14px rgb(0 0 0 / .12);font-size:12px;line-height:1.35}
+.flagpop[hidden]{display:none}
 .pastbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .pastkey{display:inline-flex;gap:12px;font-size:12px;color:var(--muted);align-items:center}
 .pastkey i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -978,6 +982,13 @@ function pastDays(c, firstDate){
   });
 }
 function pastLabel(date){ const t = new Date(date + 'T12:00:00'); return {wd: t.toLocaleDateString('en-US',{weekday:'short'}), dm: t.toLocaleDateString('en-US',{month:'short', day:'numeric'})} }
+// Explainer for the "⚠ check" flag, shown on hover (web) or tap (phone).
+function flagTip(p){
+  const rep = U.snow(p.meas) === '–' ? 'no new snow' : U.snow(p.meas);
+  const g = p.gauge != null ? (imp() ? (p.gauge/25.4).toFixed(2) + '″' : p.gauge.toFixed(1) + ' mm') : '';
+  return `The resort reported ${rep}, but the SNOTEL gauges near Bachelor caught ${g} of water, more than that much snow could hold. ` +
+    `One of them is probably off: a late or low report, snow that melted into a gauge later, or wind. Treat this day's numbers with caution.`;
+}
 function pastTitle(p){
   const parts = [p.meas != null ? `Measured ${U.snow(p.meas) === '–' ? 'none' : U.snow(p.meas)} (resort 7 am report, at base)` : 'Resort report not in yet'];
   if(p.gauge != null) parts.push(`SNOTEL gauges ${imp() ? (p.gauge/25.4).toFixed(2) + '″' : p.gauge.toFixed(1) + ' mm'} of water`);
@@ -1014,7 +1025,7 @@ function outlookHTML(c){
     const ghost = p.fc != null && p.fc >= 0.2 ? `<div class="ghost" style="height:${h(p.fc)}%"></div>` : '';
     const top = Math.max(h(p.meas || 0), p.fc != null ? h(p.fc) : 0);
     const val = p.meas != null ? `<div class="barv" style="bottom:calc(${top}% + 6px)">${U.snow(p.meas)}</div>` : '';
-    return `<div class="${pc(k)}" title="${pastTitle(p)}"><div class="plot">${p.disagree ? '<div class="flag">⚠ check</div>' : ''}<div class="bar meas" style="height:${h(p.meas || 0)}%"></div>${ghost}${val}</div></div>`;
+    return `<div class="${pc(k)}" title="${pastTitle(p)}"><div class="plot">${p.disagree ? `<button type="button" class="flag" data-k="${esc(p.date)}" aria-label="Why this day is flagged">⚠ check<span class="tip" role="tooltip">${esc(flagTip(p))}</span></button>` : ''}<div class="bar meas" style="height:${h(p.meas || 0)}%"></div>${ghost}${val}</div></div>`;
   }).join('') + prim.map((d,i) => {
     const e = ens?.days[d.date];
     const ticks = showTicks ? c.ids.map((id, k) => { const x = c.per[ek][id][i]; if(!x) return '';
@@ -1179,6 +1190,18 @@ $('#resortSel').addEventListener('change', e => {
   if(e.target.value === '__manage'){ e.target.value = state.resortId; openFavs(); return }
   state.resortId = e.target.value; save(); load(); loadResortLog() });
 document.querySelectorAll('[data-units]').forEach(b => b.addEventListener('click', () => { state.units = b.dataset.units; save(); render(); renderObs(); renderCalPanel(); loadResortLog() }));
+// Tap a "⚠ check" flag to show its explainer in a popover (phones have no hover); tap again or elsewhere to close.
+// The popover lives on <body> because the scrolling chart would clip it.
+document.addEventListener('click', e => {
+  const f = e.target.closest('.flag'); let pop = $('#flagPop');
+  const was = pop && !pop.hidden && pop.dataset.for === f?.dataset.k;
+  if(pop) pop.hidden = true;
+  if(!f || was || matchMedia('(hover:hover)').matches) return;   // mouse users get the hover explainer
+  if(!pop){ pop = document.createElement('div'); pop.id = 'flagPop'; pop.className = 'flagpop'; pop.setAttribute('role','tooltip'); document.body.append(pop) }
+  pop.textContent = f.querySelector('.tip').textContent; pop.dataset.for = f.dataset.k; pop.hidden = false;
+  const r = f.getBoundingClientRect(), vw = document.documentElement.clientWidth, w = Math.min(240, vw - 16);
+  Object.assign(pop.style, {width: w + 'px', top: (r.bottom + scrollY + 4) + 'px', left: Math.max(8, Math.min(r.left + r.width/2 - w/2, vw - w - 8)) + 'px'});
+});
 // Delegated: the outlook's elevation chips are re-created on every render.
 document.addEventListener('click', e => { const b = e.target.closest('[data-elev]'); if(!b) return;
   state.elev = b.dataset.elev; save(); current.ens = null; render(); loadEnsemble() });
