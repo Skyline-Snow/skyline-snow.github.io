@@ -42,7 +42,15 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--font-body);font-
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
 :root{--gap:12px}
 .wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:var(--gap)}
-#view{display:flex;flex-direction:column;gap:var(--gap)}
+/* Same stacking order on every screen: heading and 24 h report, forecast, elevation bar, layout options,
+   summary tiles, cumulative chart, then everything else. */
+#view{display:contents}
+#view > .panel:not(.cum){order:1}
+.elevbar{order:2}
+.controls{order:4}
+#tiles{order:5}
+#view > .cum{order:6}
+.wrap > section.panel, .wrap > p.note{order:7}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -157,6 +165,11 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .pastkey .km{background:color-mix(in oklab,var(--ink) 38%,var(--surface))}
 .pastkey .kf{border:2px dashed var(--accent)}
 .pastkey[hidden]{display:none}
+.elevchip{--c:var(--accent);padding:5px 12px}
+.og .pasthd{align-items:flex-start;text-transform:none;letter-spacing:0;font-weight:400}
+.pastlink{border:0;background:none;padding:4px 0 8px;font-size:12px;color:var(--muted);line-height:1.2;text-align:left;cursor:pointer}
+.pastlink b{display:block;color:var(--ink);font-size:13px;white-space:nowrap}
+.pastlink:hover b{text-decoration:underline}
 .cell .hi{font-weight:600}
 .cell .lo{color:var(--muted)}
 .wind{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1}
@@ -226,16 +239,10 @@ dialog::backdrop{background:rgb(5 10 20 / .45)}
   #resortSel{flex:1;min-width:0;max-width:none}
   .head{display:contents}
   .head > div:first-child{order:0;padding-top:14px}
-  #view{display:contents}
-  #view > .panel:not(.cum){order:1}
-  .elevbar{order:2}
   .head .updated{order:3;text-align:left;margin-top:calc(-1 * var(--gap) + 6px)}
-  .controls{order:4}
-  #tiles{order:5}
-  #view > .cum{order:6}
-  .wrap > :nth-child(n+6){order:7}
   .seg-full{max-width:none}
   .panel-h{margin-bottom:6px}
+  .pastbar{flex-basis:100%}
   .panel-h h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .plot{height:122px;margin-top:20px}
   .modelbar{flex-wrap:nowrap;justify-content:space-between;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:8px;padding-top:6px}
@@ -243,7 +250,7 @@ dialog::backdrop{background:rgb(5 10 20 / .45)}
   .head > div:first-child{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
   .head h1{font-size:28px}
   .region{margin-top:0}
-  .og .dh{padding:2px 0 4px}
+  .og .dh,.pastlink{padding:2px 0 4px}
   .og .cell{padding:5px 0}
   .panel{padding:12px}
   .og .rl{display:none}
@@ -677,7 +684,8 @@ function renderChrome(){
   document.querySelectorAll('[data-units]').forEach(b => b.setAttribute('aria-pressed', b.dataset.units === state.units));
   document.querySelectorAll('[data-elev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.elev === state.elev));
   document.querySelectorAll('[data-layout]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout));
-  $('.elevbar').hidden = state.layout === 'elevations';
+  // The outlook has its own elevation chips in the forecast panel's header.
+  $('.elevbar').hidden = state.layout === 'elevations' || state.layout === 'outlook';
   $('#ensToggle').checked = state.ensemble;
   $('#calToggle').checked = calOn(); $('#calToggle').disabled = !CAL;
   $('#calToggle').parentElement.title = CAL ? `Trained through ${CAL.trained_through}` : 'No calibration.json yet. Run learn/calibrate.py.';
@@ -726,7 +734,7 @@ function setupPastScroll(keep){
   const sc = $('#outlookScroll'), np = sc ? +sc.dataset.past : 0;
   // Leaving the Base view removes the past columns: drop the scroll kept from the wider grid, so the chart starts at Today.
   if(!np){ if(pastShown && sc) sc.scrollLeft = 0; pastShown = 0; return }
-  const og = sc.querySelector('.og'), today = sc.querySelector('[data-today]'), btn = $('#pastBtn'), key = $('#pastKey');
+  const og = sc.querySelector('.og'), today = sc.querySelector('[data-today]'), btns = document.querySelectorAll('.pasttoggle'), key = $('#pastKey');
   const rl = sc.querySelector('.rl');
   const todayX = () => today.getBoundingClientRect().left - og.getBoundingClientRect().left - (rl?.offsetWidth || 0);
   const snap = pastShown !== np || keep[0] == null;
@@ -738,10 +746,11 @@ function setupPastScroll(keep){
   ['pointerdown','wheel','touchstart','keydown'].forEach(ev => sc.addEventListener(ev, () => { moved = true }, {passive:true}));
   new ResizeObserver(() => { if(!moved) sc.scrollLeft = todayX() }).observe(sc);
   const sync = () => { const inPast = sc.scrollLeft < todayX() - today.offsetWidth / 2;
-    btn.textContent = inPast ? 'Today →' : '← Past week'; key.hidden = !inPast };
+    btns.forEach(b => b.innerHTML = inPast ? '<b>Today ›</b>' : '<b>‹ Past</b>');
+    key.hidden = !inPast };
   sync();
   sc.addEventListener('scroll', sync, {passive:true});
-  btn.addEventListener('click', () => { moved = true; sc.scrollTo({left: sc.scrollLeft < todayX() - 4 ? todayX() : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}) });
+  btns.forEach(btn => btn.addEventListener('click', () => { moved = true; sc.scrollTo({left: sc.scrollLeft < todayX() - 4 ? todayX() : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}) }));
 }
 function render(){
   renderChrome();
@@ -872,12 +881,14 @@ function outlookHTML(c){
   const lowc = i => i >= LOW_CONF_FROM ? ' low' : '';
   const pc = k => 'past' + (k === np - 1 ? ' pend' : '');
   const showTicks = c.ids.length > 1 || c.primKey !== c.ids[0];
-  const pastBar = np ? `<div class="pastbar"><span class="pastkey" id="pastKey" hidden><span><i class="km"></i>Measured at base (7 am report)</span><span><i class="kf"></i>Forecast the day before</span></span>
-    <button class="chip" type="button" id="pastBtn" aria-controls="outlookScroll">← Past week</button></div>` : '';
+  // Summit / Mid / Base chips sit in the panel header, followed by "← Past week" when it applies (Base view only).
+  const elevChips = ELEVS.map(k => `<button class="chip elevchip" type="button" data-elev="${k}" aria-pressed="${k === ek}">${ELEV_NAME[k]}</button>`).join('');
+  const pastBar = `<div class="pastbar">${np ? `<span class="pastkey" id="pastKey" hidden><span><i class="km"></i>Measured at base (7 am report)</span><span><i class="kf"></i>Forecast the day before</span></span>` : ''}
+    <div class="chips" role="group" aria-label="Elevation">${elevChips}</div></div>`;
   let html = `<div class="panel"><div class="panel-h"><h2>16-day snowfall · ${ELEV_NAME[ek]} (${U.elev(current.r.elev[ek])})</h2>${pastBar}</div>
     <div class="scrollx${np ? ' haspast' : ''}" id="outlookScroll" data-past="${np}"><div class="og${np ? ' withpast' : ''}" style="--n:${n}">`;
-  // header
-  html += `<div class="rl"></div>` + past.map((p,k) => { const l = pastLabel(p.date); return `<div class="dh ${pc(k)}"${k===0?' data-past-start':''}><b>${l.wd}</b>${l.dm}</div>` }).join('')
+  // header: the corner cell holds the Past week / Today toggle, styled like the day labels beside it
+  html += (np ? `<div class="rl pasthd"><button type="button" class="pastlink pasttoggle" aria-controls="outlookScroll"><b>‹ Past</b></button></div>` : `<div class="rl"></div>`) + past.map((p,k) => { const l = pastLabel(p.date); return `<div class="dh ${pc(k)}"${k===0?' data-past-start':''}><b>${l.wd}</b>${l.dm}</div>` }).join('')
     + prim.map((d,i) => { const l = dayLabel(d.date, i); return `<div class="dh${lowc(i)}"${i===0?' data-today':''}><b>${l.wd}</b>${l.dm}</div>` }).join('');
   // bars
   html += `<div class="rl">Snow</div>` + past.map((p,k) => {
@@ -1049,7 +1060,9 @@ $('#resortSel').addEventListener('change', e => {
   if(e.target.value === '__manage'){ e.target.value = state.resortId; openFavs(); return }
   state.resortId = e.target.value; save(); load(); loadResortLog() });
 document.querySelectorAll('[data-units]').forEach(b => b.addEventListener('click', () => { state.units = b.dataset.units; save(); render(); renderObs(); renderCalPanel(); loadResortLog() }));
-document.querySelectorAll('[data-elev]').forEach(b => b.addEventListener('click', () => { state.elev = b.dataset.elev; save(); current.ens = null; render(); loadEnsemble() }));
+// Delegated: the outlook's elevation chips are re-created on every render.
+document.addEventListener('click', e => { const b = e.target.closest('[data-elev]'); if(!b) return;
+  state.elev = b.dataset.elev; save(); current.ens = null; render(); loadEnsemble() });
 document.querySelectorAll('[data-layout]').forEach(b => b.addEventListener('click', () => { state.layout = b.dataset.layout; save(); render(); window.scrollTo({top: 0}) }));
 $('#ensToggle').addEventListener('change', e => { state.ensemble = e.target.checked; save(); if(!state.ensemble){ current.ens = null; render() } else loadEnsemble() });
 $('#refreshBtn').addEventListener('click', () => { cache.ens = {}; load(true); loadCalibration(); loadResortLog(); loadPastWeek() });
