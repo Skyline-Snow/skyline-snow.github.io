@@ -830,9 +830,11 @@ function pastDays(c, firstDate){
     const meas = d.report_in != null ? d.report_in * 2.54 : null;
     // Flag days when the SNOTEL gauges caught far more water than the reported snow could hold (at a generous
     // 10:1). Gauges under-catch snow, so a report above the gauges is normal; the reverse usually means snow
-    // that capped a gauge melting in later, or rain.
+    // that capped a gauge melting in later, or rain. So skip days when the base got above 34 °F (water that fell as
+    // rain or melt, not missing snow) and days with under 1/4″ of water, which is within the gauges' daily noise.
     const gauge = d.snotel_mm != null ? d.snotel_mm : null, gaugeIn = gauge != null ? gauge * 10 / 25.4 : null;
-    const disagree = meas != null && gaugeIn != null && gaugeIn >= d.report_in + 1.5 && gaugeIn >= 2 * d.report_in;
+    const baseMax = d.obs?.base?.tmax_f, mild = baseMax != null && baseMax > 34;
+    const disagree = meas != null && gaugeIn != null && !mild && gauge >= 6.35 && gaugeIn >= d.report_in + 1.5 && gaugeIn >= 2 * d.report_in;
     return {...d, meas, fc, gauge, disagree, o: d.obs?.[state.elev] || null};
   });
 }
