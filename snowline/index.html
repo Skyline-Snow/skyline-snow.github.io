@@ -93,7 +93,7 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .report .what{font-weight:600}
 .report .sub{font-size:12px;color:var(--muted)}
 .report[hidden]{display:none}
-.report .cam{margin-left:auto;font-size:13px;font-weight:600;white-space:nowrap}
+.report .cam{text-decoration:none;margin-left:4px}
 
 /* tiles */
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
@@ -1114,9 +1114,8 @@ async function loadResortReport(){
     const big = v => v == null ? '–' : imp() ? `${Math.round(v)}<small>in</small>` : `${Math.round(v*2.54)}<small>cm</small>`;
     const bn = $('#report');
     bn.innerHTML = `<div class="big">${big(q.new24)}</div>
-      <div><div class="what">New snow in the last 24 hours</div>
-      <div class="sub">Overnight ${inch(q.overnight)} · 48 h ${inch(q.new48)} · Base depth ${inch(q.base)} · Mt. Bachelor official report, ${esc(q.when)}</div></div>
-      <a class="cam" href="https://api.mtbachelor.com/api/v1/cams/mtn/14" target="_blank" rel="noopener" title="Live photo from Mt. Bachelor's snow-stake webcam">📷 Snow stake cam</a>`;
+      <div><div class="what">New snow in the last 24 hours <a class="cam" href="https://api.mtbachelor.com/api/v1/cams/mtn/14" target="_blank" rel="noopener" title="Snow stake webcam" aria-label="Snow stake webcam">📷</a></div>
+      <div class="sub">Overnight ${inch(q.overnight)} · 48 h ${inch(q.new48)} · Base depth ${inch(q.base)} · Mt. Bachelor official report, ${esc(q.when)}</div></div>`;
     bn.hidden = false;
     return `<div class="station"><div><div class="depth" style="font-size:22px">${inch(q.base)}</div></div>
       <div class="meta" style="flex:1"><b style="color:var(--ink)">Official snow report</b> · base depth<br>
