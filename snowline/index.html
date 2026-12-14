@@ -919,7 +919,7 @@ function seasonHTML(){
       const y = ys(d.snow), tip = `${dm(d.date)}: ${fmt(d.snow)} new (reported ${dm(d.report)} 7 am)${f != null ? ` · forecast the day before ${imp() ? f.toFixed(1) + '″' : Math.round(f*2.54) + ' cm'}` : ''}${d.base != null ? ` · base ${fmt(d.base)}` : ''}`;
       bars += `<g><title>${esc(tip)}</title><rect x="${x}" y="${bandTop}" width="${CW}" height="${top + ph - bandTop}" fill="transparent"/>` +
         (d.snow > 0 ? `<rect x="${x + 4}" y="${y}" width="${CW - 8}" height="${top + ph - y}" rx="3" class="sg-bar"/>` : '') +
-        (d.snow >= 1 ? `<text x="${cx}" y="${y - 4}" class="sg-v">${fmt(d.snow)}</text>` : '') + `</g>`;
+        (d.snow >= 1 ? `<text x="${cx}" y="${Math.min(y, f != null && f >= 0.2 ? ys(f) : y) - 4}" class="sg-v">${fmt(d.snow)}</text>` : '') + `</g>`;
     }
     if(d.base != null) pts.push([cx, yb(d.base), d.base]);
   });
