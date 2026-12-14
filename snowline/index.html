@@ -157,6 +157,7 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .pastkey .km{background:color-mix(in oklab,var(--ink) 38%,var(--surface))}
 .pastkey .kf{border:2px dashed var(--accent)}
 .pastkey[hidden]{display:none}
+.elevchip{--c:var(--accent);padding:5px 12px}
 .cell .hi{font-weight:600}
 .cell .lo{color:var(--muted)}
 .wind{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1}
@@ -236,6 +237,7 @@ dialog::backdrop{background:rgb(5 10 20 / .45)}
   .wrap > :nth-child(n+6){order:7}
   .seg-full{max-width:none}
   .panel-h{margin-bottom:6px}
+  .pastbar{flex-basis:100%}
   .panel-h h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .plot{height:122px;margin-top:20px}
   .modelbar{flex-wrap:nowrap;justify-content:space-between;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:8px;padding-top:6px}
@@ -677,7 +679,8 @@ function renderChrome(){
   document.querySelectorAll('[data-units]').forEach(b => b.setAttribute('aria-pressed', b.dataset.units === state.units));
   document.querySelectorAll('[data-elev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.elev === state.elev));
   document.querySelectorAll('[data-layout]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === state.layout));
-  $('.elevbar').hidden = state.layout === 'elevations';
+  // The outlook has its own elevation chips in the forecast panel's header.
+  $('.elevbar').hidden = state.layout === 'elevations' || state.layout === 'outlook';
   $('#ensToggle').checked = state.ensemble;
   $('#calToggle').checked = calOn(); $('#calToggle').disabled = !CAL;
   $('#calToggle').parentElement.title = CAL ? `Trained through ${CAL.trained_through}` : 'No calibration.json yet. Run learn/calibrate.py.';
@@ -872,8 +875,10 @@ function outlookHTML(c){
   const lowc = i => i >= LOW_CONF_FROM ? ' low' : '';
   const pc = k => 'past' + (k === np - 1 ? ' pend' : '');
   const showTicks = c.ids.length > 1 || c.primKey !== c.ids[0];
-  const pastBar = np ? `<div class="pastbar"><span class="pastkey" id="pastKey" hidden><span><i class="km"></i>Measured at base (7 am report)</span><span><i class="kf"></i>Forecast the day before</span></span>
-    <button class="chip" type="button" id="pastBtn" aria-controls="outlookScroll">← Past week</button></div>` : '';
+  // Summit / Mid / Base chips sit in the panel header, followed by "← Past week" when it applies (Base view only).
+  const elevChips = ELEVS.map(k => `<button class="chip elevchip" type="button" data-elev="${k}" aria-pressed="${k === ek}">${ELEV_NAME[k]}</button>`).join('');
+  const pastBar = `<div class="pastbar">${np ? `<span class="pastkey" id="pastKey" hidden><span><i class="km"></i>Measured at base (7 am report)</span><span><i class="kf"></i>Forecast the day before</span></span>` : ''}
+    <div class="chips" role="group" aria-label="Elevation">${elevChips}${np ? `<button class="chip" type="button" id="pastBtn" aria-controls="outlookScroll">← Past week</button>` : ''}</div></div>`;
   let html = `<div class="panel"><div class="panel-h"><h2>16-day snowfall · ${ELEV_NAME[ek]} (${U.elev(current.r.elev[ek])})</h2>${pastBar}</div>
     <div class="scrollx${np ? ' haspast' : ''}" id="outlookScroll" data-past="${np}"><div class="og${np ? ' withpast' : ''}" style="--n:${n}">`;
   // header
@@ -1049,7 +1054,9 @@ $('#resortSel').addEventListener('change', e => {
   if(e.target.value === '__manage'){ e.target.value = state.resortId; openFavs(); return }
   state.resortId = e.target.value; save(); load(); loadResortLog() });
 document.querySelectorAll('[data-units]').forEach(b => b.addEventListener('click', () => { state.units = b.dataset.units; save(); render(); renderObs(); renderCalPanel(); loadResortLog() }));
-document.querySelectorAll('[data-elev]').forEach(b => b.addEventListener('click', () => { state.elev = b.dataset.elev; save(); current.ens = null; render(); loadEnsemble() }));
+// Delegated: the outlook's elevation chips are re-created on every render.
+document.addEventListener('click', e => { const b = e.target.closest('[data-elev]'); if(!b) return;
+  state.elev = b.dataset.elev; save(); current.ens = null; render(); loadEnsemble() });
 document.querySelectorAll('[data-layout]').forEach(b => b.addEventListener('click', () => { state.layout = b.dataset.layout; save(); render(); window.scrollTo({top: 0}) }));
 $('#ensToggle').addEventListener('change', e => { state.ensemble = e.target.checked; save(); if(!state.ensemble){ current.ens = null; render() } else loadEnsemble() });
 $('#refreshBtn').addEventListener('click', () => { cache.ens = {}; load(true); loadCalibration(); loadResortLog(); loadPastWeek() });
