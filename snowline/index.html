@@ -931,7 +931,7 @@ function seasonHTML(){
     `<span class="note" title="The resort's season total also counts snow before ${esc(dm(first))}, when logging began.">month totals from the daily reports</span>`;
   return `<div class="panel season"><div class="panel-h"><h2>Season snowfall${seasonTot != null ? ` · ${fmt(seasonTot)}` : ''}</h2>
       <span class="note">Official 7 am reports, ${dm(first)} to ${dm(last)}</span></div>
-    <div class="sg-sum">${chips}<span class="sg-key"><i class="kb"></i>New snow <i class="kf"></i>Forecast the day before <i class="kl"></i>Base depth</span></div>
+    <div class="sg-sum">${chips}<span class="sg-key"><i class="kb"></i>New snow <i class="kf"></i>Forecast <i class="kl"></i>Base depth</span></div>
     <div class="scrollx" id="seasonScroll">${svg}</div></div>`;
 }
 
