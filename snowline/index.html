@@ -319,6 +319,7 @@ dialog::backdrop{background:rgb(5 10 20 / .45)}
     Snowfall is worked out from each model's precipitation and the temperature at that elevation. With local tuning on, the snow-to-liquid ratio comes from measured snow near Bachelor (see "How this forecast is tuned"); with it off, a generic ratio of about 8:1 near freezing up to 16:1 in very cold air is used.
     Mid and summit wind is free-air wind interpolated between the 850 and 700 hPa levels; base wind is the model's 10 m wind.
     Beyond about day 7 forecasts lose most of their skill, so those days are hatched. Use the ensemble range to judge them.
+    Snow depth at Mt. Bachelor is the base depth from the resort's official 7 am snow report (<a href="https://www.mtbachelor.com/" target="_blank" rel="noopener">mtbachelor.com</a>), with its West Village sensor as the live reading; elsewhere it is the nearest <a href="https://www.nrcs.usda.gov/resources/data-and-reports/snow-and-water-interactive-map" target="_blank" rel="noopener">USDA NRCS SNOTEL</a> station.
   </p>
 </div>
 
@@ -783,7 +784,12 @@ function renderTiles(c){
     <div class="tile"><span class="label">Next 5 days</span><span class="big">${num(n5)}<small>${U.snowUnit()}</small></span><span class="sub models">${rng(0,5)}</span><span class="foot">&nbsp;</span></div>
     <div class="tile"><span class="label">Days 6–16</span><span class="big">${num(n16)}<small>${U.snowUnit()}</small></span><span class="sub models">${rng(5,16)}</span><span class="foot">${ensTxt || (c.ids.some(id=>c.per[state.elev][id].length<16) ? '* model ends early' : '&nbsp;')}</span></div>
     <div class="tile"><span class="label">Biggest day</span><span class="big">${big && big.snow>0.2 ? num(big.snow) + `<small>${U.snowUnit()}</small>` : '–'}</span><span class="sub">${big && big.snow>0.2 ? (()=>{const l=dayLabel(big.date, days.indexOf(big)); return `${l.wd} ${l.dm} (06:00 to 06:00)`})() : 'No snow in the forecast'}</span></div>
-    ${state.resortId === 'bachelor' && resortDepth ? (() => { const d = resortDepth, ch = d.change;
+    ${state.resortId === 'bachelor' && resortReport ? (() => { const r = resortReport, d = resortDepth;
+      // Official base depth from the resort's 7 am report, with the West Village sensor's live reading beside it.
+      const inch = v => imp() ? Math.round(v) + '″' : Math.round(v*2.54) + ' cm';
+      const sensor = d ? ` · West Village sensor ${imp() ? d.depth.toFixed(1) + '″' : Math.round(d.depth*2.54) + ' cm'} now` : '';
+      return `<div class="tile"><span class="label">Snow depth now</span><span class="big">${imp() ? Math.round(r.base) + '<small>in</small>' : Math.round(r.base*2.54) + '<small>cm</small>'}</span><span class="sub">Base depth, Mt. Bachelor ${esc(r.when)} report${r.new24 != null ? ` · ${inch(r.new24)} new in 24h` : ''}${sensor}</span></div>` })() :
+    state.resortId === 'bachelor' && resortDepth ? (() => { const d = resortDepth, ch = d.change;
       const when = new Date(d.time).toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'});
       return `<div class="tile"><span class="label">Snow depth now</span><span class="big">${imp() ? num(d.depth*2.54) + '<small>in</small>' : Math.round(d.depth*2.54) + '<small>cm</small>'}</span><span class="sub">West Village sensor, 6,300 ft${ch!=null ? ` · ${ch>=0?'+':'−'}${imp() ? Math.abs(ch).toFixed(1)+'″' : Math.round(Math.abs(ch)*2.54)+' cm'} in 24h` : ''} · ${esc(when)}</span></div>` })() :
     `<div class="tile"><span class="label">Snow depth now</span><span class="big">${depthStr}</span><span class="sub">${obs ? `${esc(obs.n)} SNOTEL, ${Math.round(obs.e).toLocaleString()} ft${chg!=null ? ` · ${chg>=0?'+':''}${imp()?chg:Math.round(chg*2.54)} ${imp()?'in':'cm'} in 24h`:''}` : (current.obs ? 'No SNOTEL station within 60 km' : 'Loading…')}</span></div>`}`;
@@ -1071,10 +1077,37 @@ function renderCalPanel(){
       <ul class="note" style="margin:0;padding-left:18px">${(CAL.caveats||[]).map(c=>`<li>${esc(c)}</li>`).join('')}</ul>
     </div>`;
 }
-let resortDepth = null;
+let resortDepth = null, resortReport = null;
+/* Mt. Bachelor's official 7 am snow report, logged by learn/collect.py to data/observed/resort_snow_report.csv.
+   Only used while it is current (dated today or yesterday), so a stalled feed falls back to the West Village sensor. */
+async function loadResortReport(){
+  resortReport = null;
+  try{
+    const r = await fetch('data/observed/resort_snow_report.csv', {cache:'no-store'}); if(!r.ok) return '';
+    const lines = (await r.text()).trim().split(/\r?\n/); const hdr = lines.shift().split(',');
+    const rows = lines.map(l => { const v = l.split(','); return Object.fromEntries(hdr.map((h,i)=>[h, v[i]])) })
+      .filter(o => /^\d{4}-\d\d-\d\d$/.test(o.report_date) && o.base_depth_in !== '' && !isNaN(+o.base_depth_in))
+      .sort((a,b) => a.report_date < b.report_date ? -1 : 1);
+    const o = rows[rows.length-1]; if(!o) return '';
+    const today = new Date(), ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const yday = new Date(today.getTime() - 864e5);
+    if(o.report_date !== ymd(today) && o.report_date !== ymd(yday)) return '';
+    const n = k => o[k] !== '' && o[k] != null && !isNaN(+o[k]) ? +o[k] : null;
+    const dt = new Date(`${o.report_date}T${o.report_time || '07:00'}`);
+    resortReport = {base: n('base_depth_in'), new24: n('new_24h_in'), overnight: n('overnight_in'), new48: n('new_48h_in'),
+      new7: n('new_7day_in'), season: n('season_total_in'), date: o.report_date,
+      when: dt.toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'})};
+    const q = resortReport, inch = v => v == null ? '–' : imp() ? Math.round(v) + '″' : Math.round(v*2.54) + ' cm';
+    return `<div class="station"><div><div class="depth" style="font-size:22px">${inch(q.base)}</div></div>
+      <div class="meta" style="flex:1"><b style="color:var(--ink)">Official snow report</b> · base depth<br>
+      New ${inch(q.new24)} in 24h, ${inch(q.new48)} in 48h, ${inch(q.new7)} in 7 days · Season ${inch(q.season)}<br>
+      ${esc(q.when)} · <a href="https://www.mtbachelor.com/" target="_blank" rel="noopener">mtbachelor.com</a></div></div>`;
+  }catch(e){ return '' }
+}
 async function loadResortLog(){
   const el = $('#resortObs');
-  if(state.resortId !== 'bachelor'){ el.innerHTML = ''; resortDepth = null; return }
+  if(state.resortId !== 'bachelor'){ el.innerHTML = ''; resortDepth = null; resortReport = null; return }
+  const reportCard = loadResortReport();
   try{
     const r = await fetch('data/mtb_hourly.csv', {cache:'no-store'}); if(!r.ok) throw 0;
     const lines = (await r.text()).trim().split(/\r?\n/); const hdr = lines.shift().split(',');
@@ -1100,8 +1133,11 @@ async function loadResortLog(){
         <div class="meta" style="flex:1"><b style="color:var(--ink)">${esc(s)}</b> · ${U.elev(o.elev_ft/3.2808)}<br>
         ${depth != null ? `Snow depth ${imp()? depth.toFixed(1)+'″' : Math.round(depth*2.54)+' cm'} · ` : ''}${wind>0 ? `Wind ${imp()? Math.round(wind) : Math.round(wind*1.609)} ${U.windUnit()}, gusts ${imp()? Math.round(gust) : Math.round(gust*1.609)}` : 'Calm'}<br>
         ${stale ? 'Not reporting since ' : ''}${esc(o.time_local.replace('T',' '))}</div></div>` }).join('');
-    el.innerHTML = cards ? `<div class="label" style="margin-bottom:8px">Mt. Bachelor</div><div class="obs" style="margin-bottom:var(--gap)">${cards}</div>` : '';
-  }catch(e){ el.innerHTML = `<p class="note">Mt. Bachelor's own sensors appear here once <code>learn/collect.py</code> has run.</p>` }
+    const rc = await reportCard; if(current?.c) renderTiles(current.c);
+    el.innerHTML = rc || cards ? `<div class="label" style="margin-bottom:8px">Mt. Bachelor</div><div class="obs" style="margin-bottom:var(--gap)">${rc}${cards}</div>` : '';
+  }catch(e){ const rc = await reportCard; if(current?.c) renderTiles(current.c);
+    el.innerHTML = rc ? `<div class="label" style="margin-bottom:8px">Mt. Bachelor</div><div class="obs" style="margin-bottom:var(--gap)">${rc}</div>` :
+      `<p class="note">Mt. Bachelor's own sensors appear here once <code>learn/collect.py</code> has run.</p>` }
 }
 $('#view').addEventListener('click', e => {
   const b = e.target.closest('.modelbar button'); if(!b || b.disabled) return;

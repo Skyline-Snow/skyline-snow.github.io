@@ -45,7 +45,7 @@ To keep a Mac copy current, `bash snowline/learn/autosync.sh install` pulls at l
 - Open-Meteo forecast, ensemble and previous-runs APIs (GFS, ECMWF, GEM, ICON, NBM). Free for non-commercial use.
 - USDA NRCS SNOTEL AWDB API: Three Creeks Meadow and Irish Taylor are the Bachelor stand-in; McKenzie and Roaring River are used for snow ratios.
 - Mt. Bachelor's public 24-hour weather feed (the one behind mtbachelor.com's live weather page).
-- Mt. Bachelor's official daily snow report feed (the one behind the Mountain Report page's new-snow and base-depth numbers).
+- Mt. Bachelor's official daily snow report feed (the one behind the Mountain Report page's new-snow and base-depth numbers). The app's "Snow depth now" tile shows its base depth while the latest report is from today or yesterday, and falls back to the West Village sensor, then SNOTEL.
 
 ## Caveats
 
