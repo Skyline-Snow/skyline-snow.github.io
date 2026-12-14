@@ -93,6 +93,9 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .report .what{font-weight:600}
 .report .sub{font-size:12px;color:var(--muted)}
 .report[hidden]{display:none}
+.report .unoff{display:flex;align-items:center;gap:10px;margin-left:auto;padding-left:16px;border-left:1px solid var(--line)}
+.report .unoff .big{font-size:28px;color:var(--accent)}
+@media (max-width:600px){.report .unoff{margin-left:0;padding-left:0;border-left:0}}
 .report .cam{text-decoration:none;margin-left:4px;display:inline-block;line-height:1;font-size:.8em;position:relative;top:-1px}
 
 /* tiles */
@@ -1112,10 +1115,19 @@ async function loadResortReport(){
       when: dt.toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'})};
     const q = resortReport, inch = v => v == null ? '–' : imp() ? Math.round(v) + '″' : Math.round(v*2.54) + ' cm';
     const big = v => v == null ? '–' : imp() ? `${Math.round(v)}<small>in</small>` : `${Math.round(v*2.54)}<small>cm</small>`;
+    // The resort's "Up Next" note often says what fell during the day before the next 7 am report makes it
+    // official (learn/collect.py saves it to data/observed/up_next.json). Shown only while it is newer than the
+    // official report and less than a day old.
+    let note = null;
+    try{ const u = await fetch('data/observed/up_next.json', {cache:'no-store'}); if(u.ok) note = await u.json() }catch(e){}
+    const posted = note?.posted_utc ? new Date(note.posted_utc + 'Z') : null;
+    const fresh = posted && note.amount_in > 0 && posted > dt && Date.now() - posted < 864e5;
+    const noteHTML = fresh ? `<div class="unoff" title="${esc(note.text || '')}"><div class="big">+${big(note.amount_in)}</div>
+      <div class="sub">since the report, per the resort's<br>Up Next note, ${esc(posted.toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'}))} · unofficial</div></div>` : '';
     const bn = $('#report');
     bn.innerHTML = `<div class="big">${big(q.new24)}</div>
       <div><div class="what">New snow in the last 24 hours <a class="cam" href="https://api.mtbachelor.com/api/v1/cams/mtn/14" target="_blank" rel="noopener" title="Snow stake webcam" aria-label="Snow stake webcam">📷</a></div>
-      <div class="sub">Overnight ${inch(q.overnight)} · 48 h ${inch(q.new48)} · Base depth ${inch(q.base)} · Mt. Bachelor official report, ${esc(q.when)}</div></div>`;
+      <div class="sub">Overnight ${inch(q.overnight)} · 48 h ${inch(q.new48)} · Base depth ${inch(q.base)} · Mt. Bachelor official report, ${esc(q.when)}</div></div>${noteHTML}`;
     bn.hidden = false;
     return `<div class="station"><div><div class="depth" style="font-size:22px">${inch(q.base)}</div></div>
       <div class="meta" style="flex:1"><b style="color:var(--ink)">Official snow report</b> · base depth<br>

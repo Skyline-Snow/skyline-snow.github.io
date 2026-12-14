@@ -6,7 +6,7 @@
    calibrations can score exactly what was forecast at each lead time (including GFS beyond day 4,
    which the public archive gets wrong).
 """
-import csv, datetime as dt, sys
+import csv, datetime as dt, re, sys
 from lib import DATA, SNAPSHOTS, STATIONS, BACHELOR, TZ, get_json, vec_mean_dir, write_json
 
 MTB_URL = "https://api.mtbachelor.com/api/v1/dor/24-hour-weather"
@@ -23,6 +23,14 @@ REPORT_URL = "https://api.mtbachelor.com/api/v1/dor/drupal/snow-reports"
 REPORT_CSV = DATA / "observed" / "resort_snow_report.csv"
 REPORT_FIELDS = ["report_date", "report_time", "new_24h_in", "overnight_in", "base_depth_in", "new_48h_in",
                  "new_7day_in", "month_in", "season_total_in", "unit", "updated_utc"]
+
+# Between official reports the resort's Mountain Report text ("Up Next: ... We received 4" ...") often says how
+# much fell that day. We keep the newest such note so the app can show it, marked unofficial, until the next
+# 7 am report. The full feed is also saved so the field holding that text can be checked.
+FEED_JSON = DATA / "observed" / "snow_report_feed.json"
+UP_NEXT_JSON = DATA / "observed" / "up_next.json"
+AMOUNT_RE = re.compile(r"(?:received|got|picked up|seen|had|fell|fallen|reported)\s+(?:an?\s+(?:additional|extra)\s+|another\s+)?"
+                       r"(\d+(?:\.\d+)?)(?:\s*(?:-|to)\s*(\d+(?:\.\d+)?))?\s*(?:\"|”|″|''|inch(?:es)?\b|in\b)", re.I)
 
 SNAP_MODELS = ["gfs_seamless", "gfs_global", "ecmwf_ifs025", "gem_seamless", "icon_seamless", "ncep_nbm_conus"]
 
@@ -55,13 +63,56 @@ def log_resort():
     return len(new)
 
 
+def _strings(o):
+    """Every string inside a JSON value, with its key path."""
+    if isinstance(o, str):
+        yield "", o
+    elif isinstance(o, dict):
+        for k, v in o.items():
+            for p, s in _strings(v):
+                yield f"{k}.{p}".rstrip("."), s
+    elif isinstance(o, list):
+        for i, v in enumerate(o):
+            for p, s in _strings(v):
+                yield f"{i}.{p}".rstrip("."), s
+
+
+def find_up_next(feed):
+    """Newest report text that states a snowfall amount, e.g. 'We received 4"'. Returns a dict or None."""
+    best = None
+    for rep in feed or []:
+        when = rep.get("updated") or 0
+        for path, text in _strings(rep):
+            plain = re.sub(r"<[^>]+>", " ", text).replace("&nbsp;", " ").replace("&quot;", '"')
+            plain = re.sub(r"\s+", " ", plain).strip()
+            m = AMOUNT_RE.search(plain)
+            if not m or len(plain) < 20:
+                continue
+            amt = float(m.group(2) or m.group(1))     # a range like 3-5" counts as its top
+            if best is None or when > best["updated"]:
+                i = plain.lower().find("up next")
+                best = {"updated": when, "report_date": (rep.get("date") or "")[:10], "field": path, "amount_in": amt,
+                        "text": plain[i if i >= 0 else 0:][:400]}
+    if best:
+        best["posted_utc"] = (dt.datetime.fromtimestamp(best["updated"], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+                              if best["updated"] else "")
+    return best
+
+
 def log_snow_report():
     rows = {}
     if REPORT_CSV.exists():
         with REPORT_CSV.open() as f:
             rows = {r["report_date"]: r for r in csv.DictReader(f)}
     added = 0
-    for rep in get_json(REPORT_URL) or []:
+    feed = get_json(REPORT_URL) or []
+    FEED_JSON.parent.mkdir(parents=True, exist_ok=True)
+    write_json(FEED_JSON, feed[:2] if isinstance(feed, list) else feed)
+    note = find_up_next(feed if isinstance(feed, list) else [feed])
+    if note:
+        note["seen_utc"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+        write_json(UP_NEXT_JSON, note)
+    for rep in feed:
         when = rep.get("date") or ""
         if len(when) < 10:
             continue
