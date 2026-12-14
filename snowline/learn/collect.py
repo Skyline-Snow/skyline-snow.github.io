@@ -6,7 +6,7 @@
    calibrations can score exactly what was forecast at each lead time (including GFS beyond day 4,
    which the public archive gets wrong).
 """
-import csv, datetime as dt, re, sys
+import csv, datetime as dt, json, re, sys
 from lib import DATA, SNAPSHOTS, STATIONS, BACHELOR, TZ, get_json, vec_mean_dir, write_json
 
 MTB_URL = "https://api.mtbachelor.com/api/v1/dor/24-hour-weather"
@@ -110,7 +110,14 @@ def log_snow_report():
     write_json(FEED_JSON, feed[:2] if isinstance(feed, list) else feed)
     note = find_up_next(feed if isinstance(feed, list) else [feed])
     if note:
-        note["seen_utc"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+        # seen_utc is when we first pulled this note (the app shows it as the approximate time); keep it on re-runs.
+        try:
+            old = json.loads(UP_NEXT_JSON.read_text())
+        except Exception:
+            old = {}
+        same = old.get("text") == note["text"] and old.get("updated") == note["updated"]
+        note["seen_utc"] = old.get("seen_utc") if same and old.get("seen_utc") else \
+            dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
         write_json(UP_NEXT_JSON, note)
     for rep in feed:
         when = rep.get("date") or ""
