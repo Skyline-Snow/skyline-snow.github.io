@@ -170,6 +170,8 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .pastlink{border:0;background:none;padding:4px 0 8px;font-size:12px;color:var(--muted);line-height:1.2;text-align:left;cursor:pointer}
 .pastlink b{display:block;color:var(--ink);font-size:13px;white-space:nowrap}
 .pastlink:hover b{text-decoration:underline}
+/* Phones: a plain ‹ beside Today hints that the past week is to the left (the corner label is hidden there). */
+.pastarrow{display:none;border:0;background:none;padding:0 3px 0 0;font:inherit;font-weight:700;color:inherit;cursor:pointer}
 .cell .hi{font-weight:600}
 .cell .lo{color:var(--muted)}
 .wind{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1}
@@ -254,6 +256,8 @@ dialog::backdrop{background:rgb(5 10 20 / .45)}
   .og .cell{padding:5px 0}
   .panel{padding:12px}
   .og .rl{display:none}
+  .pastarrow{display:inline}
+  .og .dh[data-today] b{white-space:nowrap}
   #view .scrollx{container-type:inline-size}
   .og,.og.withpast{grid-template-columns:repeat(var(--n),calc(100cqw / 7));min-width:0}
   .pastkey{display:none}
@@ -734,7 +738,7 @@ function setupPastScroll(keep){
   const sc = $('#outlookScroll'), np = sc ? +sc.dataset.past : 0;
   // Leaving the Base view removes the past columns: drop the scroll kept from the wider grid, so the chart starts at Today.
   if(!np){ if(pastShown && sc) sc.scrollLeft = 0; pastShown = 0; return }
-  const og = sc.querySelector('.og'), today = sc.querySelector('[data-today]'), btns = document.querySelectorAll('.pasttoggle'), key = $('#pastKey');
+  const og = sc.querySelector('.og'), today = sc.querySelector('[data-today]'), btns = document.querySelectorAll('.pasttoggle'), arrow = sc.querySelector('.pastarrow'), key = $('#pastKey');
   const rl = sc.querySelector('.rl');
   const todayX = () => today.getBoundingClientRect().left - og.getBoundingClientRect().left - (rl?.offsetWidth || 0);
   const snap = pastShown !== np || keep[0] == null;
@@ -746,10 +750,11 @@ function setupPastScroll(keep){
   ['pointerdown','wheel','touchstart','keydown'].forEach(ev => sc.addEventListener(ev, () => { moved = true }, {passive:true}));
   new ResizeObserver(() => { if(!moved) sc.scrollLeft = todayX() }).observe(sc);
   const sync = () => { const inPast = sc.scrollLeft < todayX() - today.offsetWidth / 2;
-    btns.forEach(b => b.innerHTML = inPast ? '<b>Today →</b>' : '<b>← Past</b>');
+    btns.forEach(b => b.innerHTML = inPast ? '<b>Today ›</b>' : '<b>‹ Past</b>');
     key.hidden = !inPast };
   sync();
   sc.addEventListener('scroll', sync, {passive:true});
+  arrow?.addEventListener('click', () => { moved = true; sc.scrollTo({left: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}) });
   btns.forEach(btn => btn.addEventListener('click', () => { moved = true; sc.scrollTo({left: sc.scrollLeft < todayX() - 4 ? todayX() : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}) }));
 }
 function render(){
@@ -888,8 +893,8 @@ function outlookHTML(c){
   let html = `<div class="panel"><div class="panel-h"><h2>16-day snowfall · ${ELEV_NAME[ek]} (${U.elev(current.r.elev[ek])})</h2>${pastBar}</div>
     <div class="scrollx${np ? ' haspast' : ''}" id="outlookScroll" data-past="${np}"><div class="og${np ? ' withpast' : ''}" style="--n:${n}">`;
   // header: the corner cell holds the Past week / Today toggle, styled like the day labels beside it
-  html += (np ? `<div class="rl pasthd"><button type="button" class="pastlink pasttoggle" aria-controls="outlookScroll"><b>← Past</b></button></div>` : `<div class="rl"></div>`) + past.map((p,k) => { const l = pastLabel(p.date); return `<div class="dh ${pc(k)}"${k===0?' data-past-start':''}><b>${l.wd}</b>${l.dm}</div>` }).join('')
-    + prim.map((d,i) => { const l = dayLabel(d.date, i); return `<div class="dh${lowc(i)}"${i===0?' data-today':''}><b>${l.wd}</b>${l.dm}</div>` }).join('');
+  html += (np ? `<div class="rl pasthd"><button type="button" class="pastlink pasttoggle" aria-controls="outlookScroll"><b>‹ Past</b></button></div>` : `<div class="rl"></div>`) + past.map((p,k) => { const l = pastLabel(p.date); return `<div class="dh ${pc(k)}"${k===0?' data-past-start':''}><b>${l.wd}</b>${l.dm}</div>` }).join('')
+    + prim.map((d,i) => { const l = dayLabel(d.date, i); return `<div class="dh${lowc(i)}"${i===0?' data-today':''}><b>${i===0 && np ? `<button type="button" class="pastarrow" aria-label="Past week" aria-controls="outlookScroll">‹</button>` : ''}${l.wd}</b>${l.dm}</div>` }).join('');
   // bars
   html += `<div class="rl">Snow</div>` + past.map((p,k) => {
     const ghost = p.fc != null && p.fc >= 0.2 ? `<div class="ghost" style="height:${h(p.fc)}%"></div>` : '';
