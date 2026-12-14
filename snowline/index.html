@@ -1125,10 +1125,23 @@ async function loadResortReport(){
       when: dt.toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'})};
     const q = resortReport, inch = v => v == null ? '–' : imp() ? Math.round(v) + '″' : Math.round(v*2.54) + ' cm';
     const big = v => v == null ? '–' : imp() ? `${Math.round(v)}<small>in</small>` : `${Math.round(v*2.54)}<small>cm</small>`;
+    // The resort's "Up Next" note often says what fell during the day before the next 7 am report makes it
+    // official (learn/collect.py saves it to data/observed/up_next.json). Shown only while it is newer than the
+    // official report and less than a day old.
+    let note = null;
+    try{ const u = await fetch('data/observed/up_next.json', {cache:'no-store'}); if(u.ok) note = await u.json() }catch(e){}
+    const posted = note?.posted_utc ? new Date(note.posted_utc + 'Z') : null;
+    const fresh = posted && note.amount_in > 0 && posted > dt && Date.now() - posted < 864e5;
+    // When a newer Up Next note gives an amount, it replaces the official numbers until the next 7 am report.
+    const seen = fresh && note.seen_utc ? new Date(note.seen_utc + 'Z') : posted;
+    const hm = d => d.toLocaleString('en-US', {weekday:'short', hour:'numeric', minute:'2-digit'});
+    const subHTML = fresh
+      ? `Base depth ${inch(q.base)} · Mt. Bachelor Up Next report, pulled about ${esc(hm(seen))}`
+      : `Overnight ${inch(q.overnight)} · 48 h ${inch(q.new48)} · Base depth ${inch(q.base)} · Mt. Bachelor official report, ${esc(q.when)}`;
     const bn = $('#report');
-    bn.innerHTML = `<div class="big">${big(q.new24)}</div>
+    bn.innerHTML = `<div class="big"${fresh ? ` title="${esc(note.text || '')}"` : ''}>${big(fresh ? note.amount_in : q.new24)}</div>
       <div><div class="what">New snow in the last 24 hours <a class="cam" href="https://api.mtbachelor.com/api/v1/cams/mtn/14" target="_blank" rel="noopener" title="Snow stake webcam" aria-label="Snow stake webcam">📷</a></div>
-      <div class="sub">Overnight ${inch(q.overnight)} · 48 h ${inch(q.new48)} · Base depth ${inch(q.base)} · Mt. Bachelor official report, ${esc(q.when)}</div></div>`;
+      <div class="sub">${subHTML}</div></div>`;
     bn.hidden = false;
     return `<div class="station"><div><div class="depth" style="font-size:22px">${inch(q.base)}</div></div>
       <div class="meta" style="flex:1"><b style="color:var(--ink)">Official snow report</b> · base depth<br>

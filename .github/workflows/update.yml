@@ -9,6 +9,7 @@ name: Update forecast data
 on:
   schedule:
     - cron: "17 */3 * * *"
+    - cron: "50 23 * * *"   # 3:50 pm PST: the resort usually edits its report (Up Next note) around 3:20-3:40 pm
   workflow_dispatch:        # "Run workflow" button on GitHub, also runs calibrate
   push:
     branches: [main]
