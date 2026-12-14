@@ -106,6 +106,10 @@ def log_snow_report():
             rows = {r["report_date"]: r for r in csv.DictReader(f)}
     added = 0
     feed = get_json(REPORT_URL) or []
+    # The feed also carries the Nordic Center's report (location "Nordic"), with its own snow totals.
+    # Only the alpine report (location "Primary") is the Mountain Report the app shows.
+    if isinstance(feed, list):
+        feed = [r for r in feed if ((r.get("location") or {}).get("name") or "Primary") == "Primary"]
     FEED_JSON.parent.mkdir(parents=True, exist_ok=True)
     write_json(FEED_JSON, feed[:2] if isinstance(feed, list) else feed)
     note = find_up_next(feed if isinstance(feed, list) else [feed])
