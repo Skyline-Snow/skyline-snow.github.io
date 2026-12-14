@@ -749,7 +749,7 @@ function setupPastScroll(keep){
   ['pointerdown','wheel','touchstart','keydown'].forEach(ev => sc.addEventListener(ev, () => { moved = true }, {passive:true}));
   new ResizeObserver(() => { if(!moved) sc.scrollLeft = todayX() }).observe(sc);
   const sync = () => { const inPast = sc.scrollLeft < todayX() - today.offsetWidth / 2;
-    btns.forEach(b => b.innerHTML = b.classList.contains('pastchip') ? (inPast ? 'Today →' : '← Past week') : (inPast ? '<b>Today →</b>' : '<b>← Past week</b>'));
+    btns.forEach(b => b.innerHTML = b.classList.contains('pastchip') ? (inPast ? 'Today →' : '← Past week') : (inPast ? '<b>Today →</b>' : '<b>← Past</b>'));
     key.hidden = !inPast };
   sync();
   sc.addEventListener('scroll', sync, {passive:true});
@@ -891,7 +891,7 @@ function outlookHTML(c){
   let html = `<div class="panel"><div class="panel-h"><h2>16-day snowfall · ${ELEV_NAME[ek]} (${U.elev(current.r.elev[ek])})</h2>${pastBar}</div>
     <div class="scrollx${np ? ' haspast' : ''}" id="outlookScroll" data-past="${np}"><div class="og${np ? ' withpast' : ''}" style="--n:${n}">`;
   // header: the corner cell holds the Past week / Today toggle, styled like the day labels beside it
-  html += (np ? `<div class="rl pasthd"><button type="button" class="pastlink pasttoggle" aria-controls="outlookScroll"><b>← Past week</b></button></div>` : `<div class="rl"></div>`) + past.map((p,k) => { const l = pastLabel(p.date); return `<div class="dh ${pc(k)}"${k===0?' data-past-start':''}><b>${l.wd}</b>${l.dm}</div>` }).join('')
+  html += (np ? `<div class="rl pasthd"><button type="button" class="pastlink pasttoggle" aria-controls="outlookScroll"><b>← Past</b></button></div>` : `<div class="rl"></div>`) + past.map((p,k) => { const l = pastLabel(p.date); return `<div class="dh ${pc(k)}"${k===0?' data-past-start':''}><b>${l.wd}</b>${l.dm}</div>` }).join('')
     + prim.map((d,i) => { const l = dayLabel(d.date, i); return `<div class="dh${lowc(i)}"${i===0?' data-today':''}><b>${l.wd}</b>${l.dm}</div>` }).join('');
   // bars
   html += `<div class="rl">Snow</div>` + past.map((p,k) => {
