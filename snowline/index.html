@@ -181,8 +181,8 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .bar{position:absolute;left:18%;right:18%;bottom:0;border-radius:5px 5px 1px 1px;background:linear-gradient(to top,var(--snow2),var(--snow1))}
 .low .bar{opacity:.62}
 .barv{position:absolute;left:-6px;right:-6px;text-align:center;font-weight:600;font-size:13px;font-family:var(--font-display)}
-/* Rain/snow mix days: a small raindrop + snowflake icon above the amount; bars keep their usual colours. */
-.mixtag{display:block;width:max-content;margin:0 auto 1px;color:var(--muted);cursor:help;line-height:0}
+/* Rain/snow mix days: a small raindrop + snowflake icon in the rain row, under the bar. */
+.mixtag{display:block;width:max-content;margin:0 auto;color:var(--muted);cursor:help;line-height:0}
 .mixtag svg{width:22px;height:14px;display:block}
 .tick{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--c);border:1.5px solid var(--surface);transform:translate(-50%,50%)}
 .whisk{position:absolute;left:50%;width:2px;margin-left:-1px;background:var(--ink);opacity:.55}
@@ -1043,7 +1043,7 @@ function outlookHTML(c){
   html += `<div class="rl">Snow</div>` + past.map((p,k) => {
     const ghost = p.fc != null && p.fc >= 0.2 ? `<div class="ghost" style="height:${h(p.fc)}%"></div>` : '';
     const top = Math.max(h(p.meas || 0), p.fc != null ? h(p.fc) : 0);
-    const val = (p.meas != null || p.fcMix) ? `<div class="barv" style="bottom:calc(${top}% + 6px)">${p.fcMix ? `<span class="mixtag" title="${MIX_TIP}" role="img" aria-label="Rain or snow">${MIX_ICON}</span>` : ''}${p.meas != null ? U.snow(p.meas) : ''}</div>` : '';
+    const val = p.meas != null ? `<div class="barv" style="bottom:calc(${top}% + 6px)">${U.snow(p.meas)}</div>` : '';
     return `<div class="${pc(k)}" title="${pastTitle(p)}"><div class="plot">${p.disagree ? `<button type="button" class="flag" data-k="${esc(p.date)}" aria-label="Why this day is flagged">⚠ check<span class="tip" role="tooltip">${esc(flagTip(p))}</span></button>` : ''}<div class="bar meas" style="height:${h(p.meas || 0)}%"></div>${ghost}${val}</div></div>`;
   }).join('') + prim.map((d,i) => {
     const e = ens?.days[d.date];
@@ -1052,13 +1052,14 @@ function outlookHTML(c){
       return `<span class="tick" style="--c:${modelById(id).color};left:${left}%;bottom:${h(x.snow)}%" title="${modelById(id).name}: ${U.snow(x.snow)}"></span>` }).join('') : '';
     const wh = e ? `<div class="whisk" style="bottom:${h(e.p10)}%;height:${Math.max(h(e.p90)-h(e.p10),0.5)}%" title="Ensemble ${U.snow(e.p10)} to ${U.snow(e.p90)}"></div>` : '';
     const top = Math.max(h(d.snow), e ? h(e.p90) : 0, showTicks ? Math.max(0, ...c.ids.map(id => h(c.per[ek][id][i]?.snow || 0))) : 0);
-    return `<div class="${lowc(i).trim()}"${d.mix ? ` title="${MIX_TIP}"` : ''}><div class="plot"><div class="bar" style="height:${h(d.snow)}%"></div>${wh}${ticks}
-      <div class="barv" style="bottom:calc(${top}% + 6px)">${d.mix ? `<span class="mixtag" role="img" aria-label="Rain or snow">${MIX_ICON}</span>` : ''}${U.snow(d.snow)}</div></div></div>`;
+    return `<div class="${lowc(i).trim()}"><div class="plot"><div class="bar" style="height:${h(d.snow)}%"></div>${wh}${ticks}
+      <div class="barv" style="bottom:calc(${top}% + 6px)">${U.snow(d.snow)}</div></div></div>`;
   }).join('');
   // rain
   const pcell = (k, inner, extra='') => `<div class="cell ${pc(k)} ${extra}">${inner}</div>`;
   const fToC = f => f == null ? null : (f - 32) * 5/9;
-  html += `<div class="rl">Rain</div>` + past.map((p,k) => pcell(k, '&nbsp;')).join('') + prim.map((d,i)=>`<div class="cell${lowc(i)}"><span class="rainv">${U.rain(d.rain) || '&nbsp;'}</span></div>`).join('');
+  const mixIcon = `<span class="mixtag" title="${MIX_TIP}" role="img" aria-label="Rain or snow">${MIX_ICON}</span>`;
+  html += `<div class="rl">Rain</div>` + past.map((p,k) => pcell(k, p.fcMix ? mixIcon : '&nbsp;')).join('') + prim.map((d,i)=>`<div class="cell${lowc(i)}">${d.mix ? mixIcon : ''}<span class="rainv">${U.rain(d.rain) || (d.mix ? '' : '&nbsp;')}</span></div>`).join('');
   // temps
   html += `<div class="rl">High / Low</div>` + past.map((p,k) => pcell(k, p.o ? `<div class="hi" style="color:${tempColor(fToC(p.o.tmax_f))}" title="Measured at ${esc(p.o.station)}">${U.temp(fToC(p.o.tmax_f))}</div><div class="lo">${U.temp(fToC(p.o.tmin_f))}</div>` : '<span class="muted">–</span>')).join('') + prim.map((d,i)=>`<div class="cell${lowc(i)}"><div class="hi" style="color:${tempColor(d.tmax)}">${U.temp(d.tmax)}</div><div class="lo">${U.temp(d.tmin)}</div></div>`).join('');
   // wind
