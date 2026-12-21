@@ -10,6 +10,8 @@ on:
   schedule:
     - cron: "17 */3 * * *"
     - cron: "50 23 * * *"   # 3:50 pm PST: the resort usually edits its report (Up Next note) around 3:20-3:40 pm
+    - cron: "55 15 * * *"   # 7:55 am PST: pick up the 7 am report (posted around 7:30-7:40 am)
+    - cron: "55 16 * * *"   # 8:55 am PST: backup, since GitHub sometimes skips scheduled runs
   workflow_dispatch:        # "Run workflow" button on GitHub, also runs calibrate
   push:
     branches: [main]
