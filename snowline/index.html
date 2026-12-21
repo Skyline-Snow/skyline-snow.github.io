@@ -181,6 +181,9 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .bar{position:absolute;left:18%;right:18%;bottom:0;border-radius:5px 5px 1px 1px;background:linear-gradient(to top,var(--snow2),var(--snow1))}
 .low .bar{opacity:.62}
 .barv{position:absolute;left:-6px;right:-6px;text-align:center;font-weight:600;font-size:13px;font-family:var(--font-display)}
+/* Rain/snow mix days: a small raindrop + snowflake icon in the rain row, under the bar. */
+.mixtag{display:block;width:max-content;margin:0 auto;color:var(--muted);cursor:help;line-height:0}
+.mixtag svg{width:22px;height:14px;display:block}
 .tick{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--c);border:1.5px solid var(--surface);transform:translate(-50%,50%)}
 .whisk{position:absolute;left:50%;width:2px;margin-left:-1px;background:var(--ink);opacity:.55}
 .whisk::before,.whisk::after{content:"";position:absolute;left:-4px;width:10px;height:2px;background:var(--ink)}
@@ -509,6 +512,12 @@ function splitPrecip(p, t){
   const frac = t <= 0.5 ? 1 : t >= 2 ? 0 : (2 - t) / 1.5;
   return [p * frac * snowRatio(t) / 10, p * (1 - frac)];
 }
+/* Snow made between 0.5 and 2 °C (about 33–36 °F) is a coin flip between wet snow and rain. */
+const isWet = t => t > 0.5;
+/* A day reads "mix" when it has real snow but at least 40% of it falls in that band, or real rain falls too. */
+const isMixDay = (snow, wet, rain) => snow >= 0.5 && (wet >= 0.4 * snow || rain >= 2.5);
+const MIX_ICON = `<svg viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M5 2.2C3.6 4.4 2.6 5.9 2.6 7.4a2.4 2.4 0 0 0 4.8 0C7.4 5.9 6.4 4.4 5 2.2Z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 1.5v11M10.7 4.2l9.6 5.6M10.7 9.8l9.6-5.6M14 2.6l1.5 1.3 1.5-1.3M14 11.4l1.5-1.3 1.5 1.3"/></svg>`;
+const MIX_TIP = 'Temperatures near 33–36°F at this elevation: this could fall as rain or heavy wet snow instead.';
 
 /* ---------- data fetch ---------- */
 const HOURLY = 'temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa,freezing_level_height';
@@ -568,13 +577,13 @@ function buildSeries(h, mid, elevM, ek){
   const P=g('precipitation'), T=g('temperature_2m'), W10=g('wind_speed_10m'), D10=g('wind_direction_10m'), G=g('wind_gusts_10m'),
         W85=g('wind_speed_850hPa'), D85=g('wind_direction_850hPa'), W70=g('wind_speed_700hPa'), D70=g('wind_direction_700hPa'), FZ=g('freezing_level_height');
   const f = ek === 'base' ? null : clamp((elevM - 1460) / (3010 - 1460), 0, 1);
-  const s = {id:mid, time:h.time, precip:[], dir700:[], snow:[], rain:[], temp:[], wind:[], dir:[], gust:[], fz:[], last:-1};
+  const s = {id:mid, time:h.time, precip:[], dir700:[], snow:[], wet:[], rain:[], temp:[], wind:[], dir:[], gust:[], fz:[], last:-1};
   for(let i=0; i<h.time.length; i++){
     const p = P[i], t = T[i];
-    if(p == null || t == null){ ['precip','dir700','snow','rain','temp','wind','dir','gust','fz'].forEach(k => s[k].push(null)); continue }
+    if(p == null || t == null){ ['precip','dir700','snow','wet','rain','temp','wind','dir','gust','fz'].forEach(k => s[k].push(null)); continue }
     s.last = i;
     s.precip.push(p); s.dir700.push(D70[i] ?? null);
-    s.snow.push(0); s.rain.push(0); s.temp.push(t); s.gust.push(G[i] ?? null);
+    s.snow.push(0); s.wet.push(0); s.rain.push(0); s.temp.push(t); s.gust.push(G[i] ?? null);
     let w = W10[i], d = D10[i];
     if(f != null && W85[i] != null && W70[i] != null && D85[i] != null && D70[i] != null){
       const a = toUV(W85[i], D85[i]), b = toUV(W70[i], D70[i]);
@@ -594,25 +603,25 @@ function deriveSnow(s, flowDir){
   const d0 = s.time[0].slice(0,10);
   const dayIdxOf = i => Math.round((Date.parse(s.time[i].slice(0,10)+'T12:00:00Z') - Date.parse(d0+'T12:00:00Z')) / 864e5);
   for(let i=0; i<s.time.length; i++){
-    if(s.precip[i] == null){ s.snow[i] = null; s.rain[i] = null; continue }
+    if(s.precip[i] == null){ s.snow[i] = null; s.wet[i] = null; s.rain[i] = null; continue }
     const p = s.precip[i] * calFactor(s.id, dayIdxOf(i), flowDir?.[i] ?? s.dir700[i]);
     const [sn, rn] = splitPrecip(p, s.temp[i]);
-    s.snow[i] = sn; s.rain[i] = rn;
+    s.snow[i] = sn; s.wet[i] = isWet(s.temp[i]) ? sn : 0; s.rain[i] = rn;
   }
   s.dayIdxOf = dayIdxOf;
 }
 
 function blendSeries(list){
   const base = list[0]; const n = base.time.length;
-  const s = {time:base.time, snow:[], rain:[], temp:[], wind:[], dir:[], gust:[], fz:[], last:-1, count:[]};
+  const s = {time:base.time, snow:[], wet:[], rain:[], temp:[], wind:[], dir:[], gust:[], fz:[], last:-1, count:[]};
   for(let i=0; i<n; i++){
     const xs = list.filter(x => x.snow[i] != null);
     s.count.push(xs.length);
-    if(!xs.length){ ['snow','rain','temp','wind','dir','gust','fz'].forEach(k => s[k].push(null)); continue }
+    if(!xs.length){ ['snow','wet','rain','temp','wind','dir','gust','fz'].forEach(k => s[k].push(null)); continue }
     s.last = i;
     const di = base.dayIdxOf ? base.dayIdxOf(i) : 0;
     const avg = (k, weighted) => { let sw = 0, sv = 0; xs.forEach(x => { const v = x[k][i]; if(v == null) return; const w = weighted ? calWeight(x.id, di) : 1; sw += w; sv += v*w }); return sw ? sv/sw : null };
-    ['snow','rain'].forEach(k => s[k].push(avg(k, true)));
+    ['snow','wet','rain'].forEach(k => s[k].push(avg(k, true)));
     ['temp','gust','fz'].forEach(k => s[k].push(avg(k, false)));
     let u=0, v=0, ws=[]; xs.forEach(x => { if(x.wind[i]!=null && x.dir[i]!=null){ const q = toUV(x.wind[i], x.dir[i]); u+=q[0]; v+=q[1]; ws.push(x.wind[i]) } });
     s.wind.push(ws.length ? ws.reduce((a,b)=>a+b,0)/ws.length : null);
@@ -634,8 +643,8 @@ function toDays(s){
     if(d < first) continue;
     if(!map.has(d)) map.set(d, [null,null,null]);
     const blocks = map.get(d);
-    const b = blocks[part] || (blocks[part] = {hours:0, snow:0, rain:0, tmax:-99, tmin:99, wsum:0, wn:0, wmax:0, u:0, v:0, gust:0, fzs:0});
-    b.hours++; b.snow += s.snow[i]; b.rain += s.rain[i];
+    const b = blocks[part] || (blocks[part] = {hours:0, snow:0, wet:0, rain:0, tmax:-99, tmin:99, wsum:0, wn:0, wmax:0, u:0, v:0, gust:0, fzs:0});
+    b.hours++; b.snow += s.snow[i]; b.wet += s.wet?.[i] || 0; b.rain += s.rain[i];
     b.tmax = Math.max(b.tmax, s.temp[i]); b.tmin = Math.min(b.tmin, s.temp[i]);
     if(s.wind[i] != null){ b.wsum += s.wind[i]; b.wn++; b.wmax = Math.max(b.wmax, s.wind[i]);
       if(s.dir[i] != null){ const q = toUV(s.wind[i], s.dir[i]); b.u += q[0]; b.v += q[1] } }
@@ -646,12 +655,13 @@ function toDays(s){
   [...map.keys()].sort().slice(0,16).forEach(d => {
     const blocks = map.get(d).map(b => {
       if(!b) return null;
-      return {hours:b.hours, snow:b.snow, rain:b.rain, tmax:b.tmax, tmin:b.tmin, wind:b.wn? b.wsum/b.wn : null, wmax:b.wmax,
+      return {hours:b.hours, snow:b.snow, wet:b.wet, rain:b.rain, tmax:b.tmax, tmin:b.tmin, wind:b.wn? b.wsum/b.wn : null, wmax:b.wmax,
               dir: b.wn ? fromUV(b.u, b.v)[1] : null, gust:b.gust || null, fz:b.fzs/b.hours};
     });
     const bs = blocks.filter(Boolean);
     const wmaxB = bs.reduce((a,b)=> (b.wind ?? -1) > (a?.wind ?? -1) ? b : a, null);
-    days.push({date:d, blocks, snow:bs.reduce((a,b)=>a+b.snow,0), rain:bs.reduce((a,b)=>a+b.rain,0),
+    const snow = bs.reduce((a,b)=>a+b.snow,0), wet = bs.reduce((a,b)=>a+b.wet,0), rain = bs.reduce((a,b)=>a+b.rain,0);
+    days.push({date:d, blocks, snow, wet, rain, mix: isMixDay(snow, wet, rain),
       tmax:Math.max(...bs.map(b=>b.tmax)), tmin:Math.min(...bs.map(b=>b.tmin)),
       wind: wmaxB?.wind ?? null, dir: wmaxB?.dir ?? null, gust: Math.max(0, ...bs.map(b=>b.gust||0)) || null,
       complete: blocks[0]?.hours===6 && blocks[1]?.hours===6 && blocks[2]?.hours===12, partial: !(bs.length === 3)});
@@ -962,18 +972,23 @@ async function loadPastWeek(){
   if(current?.data) render();
 }
 // Day-ahead forecast snow (cm) for one 06:00 -> 06:00 day; null when a model is missing hours.
-function pastForecast(id, date, src = PASTFC){
+function pastForecast(id, date, src = PASTFC, detail = null){
   const m = src?.models[id]; if(!m) return null;
   const start = date + 'T06:00', end = addDays(date, 1) + 'T06:00';
-  let snow = 0, n = 0;
-  src.time.forEach((t, i) => { if(t < start || t >= end || m.p[i] == null || m.t[i] == null) return; snow += splitPrecip(m.p[i], m.t[i])[0]; n++ });
-  return n >= 20 ? snow : null;
+  let snow = 0, wet = 0, rain = 0, n = 0;
+  src.time.forEach((t, i) => { if(t < start || t >= end || m.p[i] == null || m.t[i] == null) return;
+    const [sn, rn] = splitPrecip(m.p[i], m.t[i]); snow += sn; rain += rn; if(isWet(m.t[i])) wet += sn; n++ });
+  if(n < 20) return null;
+  if(detail) detail.push({snow, wet, rain});
+  return snow;
 }
 function pastDays(c, firstDate){
   if(!PAST?.days || current?.r?.id !== 'bachelor' || state.layout !== 'outlook' || state.elev !== 'base') return [];
   return PAST.days.filter(d => d.date < firstDate).slice(-7).map(d => {
-    const fcs = c.ids.map(id => pastForecast(id, d.date)).filter(v => v != null);
+    const det = [], fcs = c.ids.map(id => pastForecast(id, d.date, PASTFC, det)).filter(v => v != null);
     const fc = fcs.length ? fcs.reduce((a, b) => a + b, 0) / fcs.length : null;
+    const avg = k => det.reduce((a, x) => a + x[k], 0) / (det.length || 1);
+    const fcMix = fc != null && isMixDay(fc, avg('wet'), avg('rain'));
     const meas = d.report_in != null ? d.report_in * 2.54 : null;
     // Flag days when the SNOTEL gauges caught far more water than the reported snow could hold (at a generous
     // 10:1). Gauges under-catch snow, so a report above the gauges is normal; the reverse usually means snow
@@ -982,7 +997,7 @@ function pastDays(c, firstDate){
     const gauge = d.snotel_mm != null ? d.snotel_mm : null, gaugeIn = gauge != null ? gauge * 10 / 25.4 : null;
     const baseMax = d.obs?.base?.tmax_f, mild = baseMax != null && baseMax > 34;
     const disagree = meas != null && gaugeIn != null && !mild && gauge >= 6.35 && gaugeIn >= d.report_in + 1.5 && gaugeIn >= 2 * d.report_in;
-    return {...d, meas, fc, gauge, disagree, o: d.obs?.[state.elev] || null};
+    return {...d, meas, fc, fcMix, gauge, disagree, o: d.obs?.[state.elev] || null};
   });
 }
 function pastLabel(date){ const t = new Date(date + 'T12:00:00'); return {wd: t.toLocaleDateString('en-US',{weekday:'short'}), dm: t.toLocaleDateString('en-US',{month:'short', day:'numeric'})} }
@@ -1043,7 +1058,8 @@ function outlookHTML(c){
   // rain
   const pcell = (k, inner, extra='') => `<div class="cell ${pc(k)} ${extra}">${inner}</div>`;
   const fToC = f => f == null ? null : (f - 32) * 5/9;
-  html += `<div class="rl">Rain</div>` + past.map((p,k) => pcell(k, '&nbsp;')).join('') + prim.map((d,i)=>`<div class="cell${lowc(i)}"><span class="rainv">${U.rain(d.rain) || '&nbsp;'}</span></div>`).join('');
+  const mixIcon = `<span class="mixtag" title="${MIX_TIP}" role="img" aria-label="Rain or snow">${MIX_ICON}</span>`;
+  html += `<div class="rl">Rain</div>` + past.map((p,k) => pcell(k, p.fcMix ? mixIcon : '&nbsp;')).join('') + prim.map((d,i)=>`<div class="cell${lowc(i)}">${d.mix ? mixIcon : ''}<span class="rainv">${U.rain(d.rain) || (d.mix ? '' : '&nbsp;')}</span></div>`).join('');
   // temps
   html += `<div class="rl">High / Low</div>` + past.map((p,k) => pcell(k, p.o ? `<div class="hi" style="color:${tempColor(fToC(p.o.tmax_f))}" title="Measured at ${esc(p.o.station)}">${U.temp(fToC(p.o.tmax_f))}</div><div class="lo">${U.temp(fToC(p.o.tmin_f))}</div>` : '<span class="muted">–</span>')).join('') + prim.map((d,i)=>`<div class="cell${lowc(i)}"><div class="hi" style="color:${tempColor(d.tmax)}">${U.temp(d.tmax)}</div><div class="lo">${U.temp(d.tmin)}</div></div>`).join('');
   // wind
