@@ -182,7 +182,7 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance}
 .low .bar{opacity:.62}
 .barv{position:absolute;left:-6px;right:-6px;text-align:center;font-weight:600;font-size:13px;font-family:var(--font-display)}
 /* Rain/snow mix days: rain-coloured stripes over the bar and a small "mix" tag above the amount. */
-.bar.mix{background-image:repeating-linear-gradient(135deg, color-mix(in oklab, var(--rain) 75%, transparent) 0 4px, transparent 4px 9px)}
+.bar.mix{background:repeating-linear-gradient(135deg, color-mix(in oklab, var(--rain) 80%, transparent) 0 3px, transparent 3px 8px),linear-gradient(to top,var(--snow2),var(--snow1))}
 .ghost.mix{border-color:var(--rain)}
 .mixtag{display:block;width:max-content;margin:0 auto 2px;padding:0 5px;border-radius:99px;background:color-mix(in oklab, var(--rain) 18%, transparent);color:var(--rain);font:600 10px/15px var(--font-body);letter-spacing:.02em;cursor:help}
 .tick{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--c);border:1.5px solid var(--surface);transform:translate(-50%,50%)}
